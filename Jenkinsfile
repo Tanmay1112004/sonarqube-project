@@ -11,11 +11,12 @@ pipeline {
             }
         }
 
-        stage('Check Python') {
+        stage('Check Environment') {
             steps {
                 sh '''
                     python3 --version
-                    python3 -m venv --help >/dev/null
+                    git --version
+                    /opt/sonar-scanner/bin/sonar-scanner --version
                 '''
             }
         }
@@ -24,7 +25,6 @@ pipeline {
             steps {
                 sh '''
                     python3 -m venv .venv
-                    .venv/bin/python --version
                     .venv/bin/python -m pip install --upgrade pip
                 '''
             }
@@ -48,21 +48,28 @@ pipeline {
                         -v
 
                     test -f coverage.xml
-                    ls -lh coverage.xml
                 '''
             }
         }
 
         stage('SonarQube Analysis') {
             steps {
-                script {
-                    def scannerHome = tool 'mySonar'
-
-                    withSonarQubeEnv('MySonar') {
-                        sh """
-                            ${scannerHome}/bin/sonar-scanner \
-                            -Dsonar.python.coverage.reportPaths=coverage.xml
-                        """
+                withSonarQubeEnv('MySonar') {
+                    withCredentials([
+                        string(
+                            credentialsId: 'sonar-token',
+                            variable: 'SONAR_TOKEN'
+                        )
+                    ]) {
+                        sh '''
+                            /opt/sonar-scanner/bin/sonar-scanner \
+                              -Dsonar.projectKey=sonarqube-basic-project \
+                              -Dsonar.projectName="Python Basic Project" \
+                              -Dsonar.sources=. \
+                              -Dsonar.python.coverage.reportPaths=coverage.xml \
+                              -Dsonar.sourceEncoding=UTF-8 \
+                              -Dsonar.exclusions=".venv/**,**/__pycache__/**,**/.pytest_cache/**"
+                        '''
                     }
                 }
             }
@@ -95,7 +102,7 @@ pipeline {
         }
 
         failure {
-            echo 'CI pipeline failed. Check the console output.'
+            echo 'CI pipeline failed. Check Console Output.'
         }
     }
 }
